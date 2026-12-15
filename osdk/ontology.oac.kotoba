@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-7317
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.woodbasketryworkshopcoordination.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-7317")
+  (:iri-base "https://itonami.cloud/ns/wood-basketry-workshop-coordination#")
+
+  (class :wood-basketry-workshop-coordination/WorkshopCrew
+    (:extends [:kotoba/Resource])
+    (:implements [:wood-basketry-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :wood-basketry-workshop-coordination/entityId)
+    (:required [:wood-basketry-workshop-coordination/entityId :wood-basketry-workshop-coordination/crewName :wood-basketry-workshop-coordination/memberCount :wood-basketry-workshop-coordination/activeStatus :wood-basketry-workshop-coordination/lastReviewedAt])
+    (:invariant "Every state transition must produce an AuditLedgerEntry before proceeding to the next stage.")
+    (:meaning "State-graph orchestrator managing the intake → advise → govern → decide → commit pipeline for workshop coordination."))
+
+  (class :wood-basketry-workshop-coordination/CraftTask
+    (:extends [:kotoba/Resource])
+    (:implements [:wood-basketry-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :wood-basketry-workshop-coordination/entityId)
+    (:required [:wood-basketry-workshop-coordination/entityId :wood-basketry-workshop-coordination/taskTitle :wood-basketry-workshop-coordination/estimatedHours :wood-basketry-workshop-coordination/completionStatus])
+    (:invariant "No task may advance to the govern stage without an advisor recommendation.")
+    (:meaning "Advisory node that evaluates task feasibility, crew capacity, and supply availability before governance."))
+
+  (class :wood-basketry-workshop-coordination/SupplyOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:wood-basketry-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :wood-basketry-workshop-coordination/entityId)
+    (:required [:wood-basketry-workshop-coordination/entityId :wood-basketry-workshop-coordination/materialType :wood-basketry-workshop-coordination/quantity :wood-basketry-workshop-coordination/unitCost :wood-basketry-workshop-coordination/orderedAt])
+    (:invariant "The governor must operate independently of the actor; no single pipeline execution may both propose and approve an action.")
+    (:meaning "Independent governance gate that approves, rejects, or escalates proposed actions based on policy and safety constraints."))
+
+  (class :wood-basketry-workshop-coordination/GovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:wood-basketry-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :wood-basketry-workshop-coordination/entityId)
+    (:required [:wood-basketry-workshop-coordination/entityId :wood-basketry-workshop-coordination/decisionOutcome :wood-basketry-workshop-coordination/rationale :wood-basketry-workshop-coordination/decidedAt :wood-basketry-workshop-coordination/isEscalated])
+    (:invariant "All writes must be idempotent and produce a corresponding AuditLedgerEntry.")
+    (:meaning "Persistence layer maintaining crew, task, supply, and heritage records with append-only audit semantics."))
+
+  (class :wood-basketry-workshop-coordination/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:wood-basketry-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :wood-basketry-workshop-coordination/entityId)
+    (:required [:wood-basketry-workshop-coordination/entityId :wood-basketry-workshop-coordination/pipelineStage :wood-basketry-workshop-coordination/actorId :wood-basketry-workshop-coordination/occurredAt :wood-basketry-workshop-coordination/isOk])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable record of a state transition in the actor pipeline (intake → advise → govern → decide → commit)."))
+
+  (class :wood-basketry-workshop-coordination/CraftHeritageRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:wood-basketry-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :wood-basketry-workshop-coordination/entityId)
+    (:required [:wood-basketry-workshop-coordination/entityId :wood-basketry-workshop-coordination/techniqueName :wood-basketry-workshop-coordination/heritageOrigin :wood-basketry-workshop-coordination/isEndangered :wood-basketry-workshop-coordination/documentedAt])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A record preserving traditional techniques, patterns, and knowledge associated with wood and basketry crafts."))
+
+  (relation :wood-basketry-workshop-coordination/crewAssignedToTask
+    (:from :wood-basketry-workshop-coordination/WorkshopCrew)
+    (:to :wood-basketry-workshop-coordination/CraftTask)
+    (:foreign-key :wood-basketry-workshop-coordination/entityId))
+
+  (relation :wood-basketry-workshop-coordination/taskRequiresSupply
+    (:from :wood-basketry-workshop-coordination/CraftTask)
+    (:to :wood-basketry-workshop-coordination/SupplyOrder)
+    (:foreign-key :wood-basketry-workshop-coordination/entityId))
+
+  (relation :wood-basketry-workshop-coordination/governorReviewedDecision
+    (:from :wood-basketry-workshop-coordination/GovernorDecision)
+    (:to :wood-basketry-workshop-coordination/CraftTask)
+    (:foreign-key :wood-basketry-workshop-coordination/entityId))
+
+  (relation :wood-basketry-workshop-coordination/ledgerRecordsTransition
+    (:from :wood-basketry-workshop-coordination/AuditLedgerEntry)
+    (:to :wood-basketry-workshop-coordination/GovernorDecision)
+    (:foreign-key :wood-basketry-workshop-coordination/entityId))
+
+  (relation :wood-basketry-workshop-coordination/heritageInformsTask
+    (:from :wood-basketry-workshop-coordination/CraftHeritageRecord)
+    (:to :wood-basketry-workshop-coordination/CraftTask)
+    (:foreign-key :wood-basketry-workshop-coordination/entityId))
+
+  (action :wood-basketry-workshop-coordination/register-workshop-crew
+    (:target :wood-basketry-workshop-coordination/WorkshopCrew)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new workshop crew record and submit it for governor review."))
+
+  (action :wood-basketry-workshop-coordination/assign-task-to-crew
+    (:target :wood-basketry-workshop-coordination/CraftTask)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Link a craft task to a workshop crew and trigger the advise-govern pipeline."))
+
+  (action :wood-basketry-workshop-coordination/approve-supply-order
+    (:target :wood-basketry-workshop-coordination/SupplyOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submit a supply order for governor approval before procurement is initiated."))
+
+  (action :wood-basketry-workshop-coordination/escalate-governor-decision
+    (:target :wood-basketry-workshop-coordination/GovernorDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Flag a governor decision for human-in-the-loop review when confidence is below threshold."))
+
+  (action :wood-basketry-workshop-coordination/document-heritage-technique
+    (:target :wood-basketry-workshop-coordination/CraftHeritageRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Record a new traditional craft technique into the heritage preservation ledger."))
+
+  (action :wood-basketry-workshop-coordination/commit-audit-entry
+    (:target :wood-basketry-workshop-coordination/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Append an immutable audit record to the ledger after a pipeline stage completes."))
+
+)
